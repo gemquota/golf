@@ -86,6 +86,14 @@ class UngolfMigrationTests(unittest.TestCase):
                 200,
             ),
         )
+        conn.executemany(
+            "INSERT INTO t(u, ec) VALUES (?, ?)",
+            [
+                ("https://legacy-auth.test", 304),
+                ("https://legacy-http.test", 1304),
+                ("https://legacy-network.test", 101),
+            ],
+        )
         conn.execute(
             "INSERT INTO b(uid,eid,u,v,pv,raw,exp,fp,mirrors,s1,sl,mname,name) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -145,6 +153,12 @@ class UngolfMigrationTests(unittest.TestCase):
             "SELECT url, merchant_id, merchant_name, error_code FROM sites"
         ).fetchone()
         self.assertEqual(row, ("https://example.test/a", None, "Example Casino", "200"))
+        migrated_codes = dict(conn.execute(
+            "SELECT url, error_code FROM sites WHERE url LIKE 'https://legacy-%'"
+        ))
+        self.assertEqual(migrated_codes["https://legacy-auth.test"], "S03")
+        self.assertEqual(migrated_codes["https://legacy-http.test"], "304")
+        self.assertEqual(migrated_codes["https://legacy-network.test"], "N01")
         migration = conn.execute(
             "SELECT version FROM schema_version WHERE version = ?",
             ("003_site_merchant_id",),
@@ -181,25 +195,19 @@ class UngolfMigrationTests(unittest.TestCase):
         self.assertEqual(url, "https://example.test/a")
 
 
-    def test_error_code_migration_maps_legacy_numeric_values(self):
+    def test_error_code_migration_preserves_real_http_304_on_repeated_runs(self):
         db.initialize_database()
         db.execute(
             "INSERT INTO sites(url, error_code) VALUES (?, ?)",
-            ("https://legacy-auth.test", 304),
-        )
-        db.execute(
-            "INSERT INTO sites(url, error_code) VALUES (?, ?)",
-            ("https://legacy-http.test", 1304),
-        )
-        db.execute(
-            "INSERT INTO sites(url, error_code) VALUES (?, ?)",
-            ("https://legacy-network.test", 101),
+            ("https://real-http-304.test", "304"),
         )
         db.migrate_error_codes()
-        rows = dict(db.execute("SELECT url, error_code FROM sites WHERE url LIKE 'https://legacy-%'"))
-        self.assertEqual(rows["https://legacy-auth.test"], "S03")
-        self.assertEqual(rows["https://legacy-http.test"], "304")
-        self.assertEqual(rows["https://legacy-network.test"], "N01")
+        db.migrate_error_codes()
+        value = db.execute(
+            "SELECT error_code FROM sites WHERE url=?",
+            ("https://real-http-304.test",),
+        )[0][0]
+        self.assertEqual(value, "304")
 
 
 
