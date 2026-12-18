@@ -88,7 +88,7 @@ def print_launcher(tasks, proxies, workers, shuffle, ip_score):
         [(0,"\U0001f7e5"),(10,"\U0001f534"),(20,"\u2764\ufe0f "),(25,"\U0001f7e7"),
          (35,"\U0001f7e0"),(45,"\U0001f9e1"),(50,"\U0001f7e8"),(60,"\U0001f7e1"),
          (70,"\U0001f49b"),(75,"\U0001f7e9"),(85,"\U0001f7e2"),(95,"\U0001f49a"),(100,"\U0001f49a")])
-    legend = "\\n".join(f"{item.icon} {item.code} {item.label}" for item in legend_items())
+    legend = chr(10).join(f"{item.icon} {item.code} {item.label}" for item in legend_items())
     mid = Table.grid(expand=True); mid.add_column(ratio=1); mid.add_column(width=14); mid.add_column(width=14)
     top = Table.grid(expand=True); top.add_column(ratio=1); top.add_column(ratio=1); top.add_column(ratio=1)
     top.add_row(
