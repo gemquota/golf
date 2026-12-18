@@ -185,7 +185,7 @@ class UngolfMigrationTests(unittest.TestCase):
         db.migrate_ungolf_schema()
         db.initialize_database()
         rows = db.execute("SELECT COUNT(*) FROM sites")[0][0]
-        self.assertEqual(rows, 1)
+        self.assertEqual(rows, 4)
         bonus_count = db.execute("SELECT COUNT(*) FROM bonuses")[0][0]
         self.assertEqual(bonus_count, 1)
 
