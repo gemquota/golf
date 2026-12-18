@@ -7,10 +7,15 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 import config
+import os
+from datetime import datetime
+from errors import get_error, legend_items
 import server
 
 console = Console(highlight=False)
 SAMPLES = collections.deque(maxlen=10)
+ETA_EMA = [None]
+ETA_ALPHA = 0.1
 HISTORY = collections.deque(maxlen=100)
 STREAK_TYPE = [None]
 STREAK_CNT = [0]
@@ -21,6 +26,7 @@ def reset_run_metrics():
     """Reset process-global display telemetry before each independent scrape."""
     global START_TIME
     SAMPLES.clear()
+    ETA_EMA[0] = None
     HISTORY.clear()
     STREAK_TYPE[0] = None
     STREAK_CNT[0] = 0
@@ -82,7 +88,7 @@ def print_launcher(tasks, proxies, workers, shuffle, ip_score):
         [(0,"\U0001f7e5"),(10,"\U0001f534"),(20,"\u2764\ufe0f "),(25,"\U0001f7e7"),
          (35,"\U0001f7e0"),(45,"\U0001f9e1"),(50,"\U0001f7e8"),(60,"\U0001f7e1"),
          (70,"\U0001f49b"),(75,"\U0001f7e9"),(85,"\U0001f7e2"),(95,"\U0001f49a"),(100,"\U0001f49a")])
-    legend = "\u2705 OK\n\U0001f47b 404\n\U0001f6ab 403\n\U0001f69a 301\n\U0001f4e1 101\n\u2601\ufe0f 503\n\U0001f40c Lag\n\U0001f4c9 Track"
+    legend = "\\n".join(f"{item.icon} {item.code} {item.label}" for item in legend_items())
     mid = Table.grid(expand=True); mid.add_column(ratio=1); mid.add_column(width=14); mid.add_column(width=14)
     top = Table.grid(expand=True); top.add_column(ratio=1); top.add_column(ratio=1); top.add_column(ratio=1)
     top.add_row(
@@ -99,7 +105,7 @@ def print_launcher(tasks, proxies, workers, shuffle, ip_score):
         _panel("\U0001f4ca SYSTEM HEALTH", [("CPU", _cpu),
             ("Uptime", f"[white]{time.strftime('%H:%M:%S', time.gmtime(time.time() - START_TIME))}[/]")], "bright_cyan"),
         _panel("\U0001f6e1\ufe0f SECURITY", [("Auth User", f"[magenta]{config.UI_USER}[/]"),
-            ("SSL Check", "[green]Enabled[/]"),("IP Reputation", f"[yellow]{ip_score}/100[/]")], "bright_red"))
+            ("SSL Check", "[green]Enabled[/]"),("Started", f"[white]{datetime.now().astimezone().strftime('%H:%M:%S')}[/]"), ("IP Reputation", f"[yellow]{ip_score if ip_score is not None else 'N/A'}/100[/]")], "bright_red"))
     mid.add_row(top, Panel(Text(marks, justify="left"), title="[bold]HEALTH[/]", border_style="white", width=14, height=20),
         Panel(Text(legend, style="white"), title="[bold]ERRORS[/]", border_style="grey58", width=14, height=20))
     console.print(Panel(Group(mid, Panel(Align.center(f"[bold white]User Agent Identity[/]\n[yellow]{config.USER_AGENT}[/]"),
@@ -120,8 +126,14 @@ def update_display(d):
     site_new, total_new = int(d.get("site_new_bonuses",0)), int(d.get("total_new_bonuses",0))
     elapsed, nw = d.get("elapsed",0), int(d.get("nw",1))
     SAMPLES.append(elapsed)
-    est = ((total - batch_idx) * (sum(SAMPLES)/len(SAMPLES) + (config.MIN_DELAY + config.MAX_DELAY) / 2)) / max(nw, 1)
-    time_str = f"{int(est//60)}m{est%60:06.3f}s"
+    ETA_EMA[0] = elapsed if ETA_EMA[0] is None else (
+        ETA_ALPHA * elapsed + (1 - ETA_ALPHA) * ETA_EMA[0]
+    )
+    est = max(0.0, (total - batch_idx) * (
+        ETA_EMA[0] + (config.MIN_DELAY + config.MAX_DELAY) / 2
+    ) / max(nw, 1))
+    eta_seconds = int(est)
+    time_str = f"{eta_seconds // 3600:02d}:{(eta_seconds % 3600) // 60:02d}:{eta_seconds % 60:02d}"
     ok = 1 if msg.startswith("\u2705") or msg == "DONE" else 0
     HISTORY.append(ok)
     if STREAK_TYPE[0] is None or STREAK_TYPE[0] != bool(ok): STREAK_TYPE[0], STREAK_CNT[0] = bool(ok), 1
@@ -134,21 +146,39 @@ def update_display(d):
     r100 = int(sum(r[-100:])/max(len(r[-100:]),1)*100) if len(r)>=100 else r50
     rate = d["successes"]/max(display_count, 1)*100
     yield_v = total_new/max(display_count, 1)*100
-    if msg.startswith("\u2705") or msg == "DONE": sfmt, col = "\u2705DONE\u2705", "bright_green"
+    if msg.startswith("✅") or msg == "DONE":
+        sfmt, col = "✅ DONE", "bright_green"
     else:
-        m = re.search(r"E(\d+)", msg)
-        if m:
-            c = m.group(1); icon = "\U0001f69a" if c=="301" else "\U0001f4e1" if c=="101" else "\U0001f4bb"
-            sfmt, col = f"{icon}E{c}\u274c", "red" if c!="301" else "cyan"
-        else: sfmt, col = "\u274cFAIL\u274c", "red"
-    line = (f"[white]{display_count:03d}[/] [bright_cyan]W{worker_number:02d}[/] [{col}]{sfmt}[/][{col}]{STREAK_CNT[0]:02d}[/] "
-        f"[{_sc(r5)}]{_rv(r5)}[/] [{_sc(r10)}]{_rv(r10)}[/] [{_sc(r20)}]{_rv(r20)}[/] [{_sc(r50)}]{_rv(r50)}[/] "
+        match = re.search(r"E([A-Za-z0-9]+)", msg)
+        if match:
+            code = match.group(1)
+            definition = get_error(code)
+            sfmt = f"{(definition.icon if definition else '❓')} {code:>4} ✖"
+            col = "red"
+        else:
+            sfmt, col = "✖ FAIL", "red"
+    username = d.get("account_username", "?")
+    if os.environ.get("GOLF_SHOW_USERNAMES", "no") != "yes":
+        username = "••••"
+    site_total = int(d.get("site_bonuses_gt_zero", 0))
+    line = (
+        f"[white]{display_count:03d}[/] [bright_cyan]W{worker_number:02d}[/] "
+        f"[{col}]{sfmt:<9.9}[/] [{col}]{STREAK_CNT[0]:02d}[/] "
+        f"[{_sc(r5)}]{_rv(r5)}[/] [{_sc(r10)}]{_rv(r10)}[/] "
+        f"[{_sc(r20)}]{_rv(r20)}[/] [{_sc(r50)}]{_rv(r50)}[/] "
         f"[{_sc(r100)}]{_rv(r100)}[/] [{_sc(rate)}]{int(rate):03d}[/] "
-        f"[{_yc(yield_v)}]{yield_v:05.1f}[/]\U0001f48e{site_new:02d}|{total_new:02d} "
-        f"#️⃣{d.get('account_id', '?')}:{d.get('account_username', '?')} ⏱️{time_str}🌐{url}")
+        f"[{_yc(yield_v)}]{yield_v:05.1f}[/] "
+        f"💎{site_new:02d}/{site_total:02d}|{total_new:03d} "
+        f"#️⃣{d.get('account_id', '?')}:{username} ⏱️ {time_str} 🌐{url}"
+    )
     console.print(line)
-    try: server.broadcast_event(d)
-    except Exception: pass
+    try:
+        payload = dict(d)
+        if os.environ.get("GOLF_SHOW_USERNAMES", "no") != "yes":
+            payload["account_username"] = "••••"
+        server.broadcast_event(payload)
+    except Exception:
+        pass
 
 def print_completion(stats):
     elapsed = time.strftime("%H:%M:%S", time.gmtime(time.time() - START_TIME))
