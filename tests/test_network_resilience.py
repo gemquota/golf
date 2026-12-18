@@ -52,7 +52,7 @@ class NetworkResilienceTests(unittest.TestCase):
             "ts": time.time(), "score": 900, "ip": "203.0.113.12"
         }), encoding="utf-8")
         with patch.object(network.requests, "get") as get:
-            self.assertEqual(network.check_ip_reputation(None), (0, "Unknown"))
+            self.assertEqual(network.check_ip_reputation(None), (None, "No Key"))
             get.assert_not_called()
         self.assertIsNone(network._load_ip_cache())
 
@@ -77,19 +77,19 @@ class NetworkResilienceTests(unittest.TestCase):
         exc = requests.exceptions.ConnectionError(
             "HTTPSConnectionPool: NameResolutionError: Temporary failure in name resolution"
         )
-        self.assertEqual(scrape_worker.classify_error(exc), 102)
+        self.assertEqual(scrape_worker.classify_error(exc), "N02")
 
     def test_ssl_errors_get_distinct_code_before_connection_error(self):
         exc = requests.exceptions.SSLError("certificate verify failed")
-        self.assertEqual(scrape_worker.classify_error(exc), 105)
+        self.assertEqual(scrape_worker.classify_error(exc), "N05")
 
     def test_connection_refused_gets_distinct_code(self):
         exc = requests.exceptions.ConnectionError("Connection refused (errno 111)")
-        self.assertEqual(scrape_worker.classify_error(exc), 101)
+        self.assertEqual(scrape_worker.classify_error(exc), "N01")
 
     def test_other_connection_errors_remain_e103(self):
         exc = requests.exceptions.ConnectionError("RemoteDisconnected: remote end closed connection")
-        self.assertEqual(scrape_worker.classify_error(exc), 103)
+        self.assertEqual(scrape_worker.classify_error(exc), "N03")
 
     def test_merchant_parse_failure_retains_safe_response_metadata(self):
         response = Mock()
@@ -114,8 +114,8 @@ class NetworkResilienceTests(unittest.TestCase):
         response.status_code = 304
         with self.assertRaises(network.HTTPNotModifiedError):
             network._raise_for_page_status(response)
-        self.assertEqual(scrape_worker.classify_error(network.HTTPNotModifiedError("not modified")), 1304)
-        self.assertEqual(scrape_worker.classify_error(network.AuthenticationError("login rejected")), 304)
+        self.assertEqual(scrape_worker.classify_error(network.HTTPNotModifiedError("not modified")), "304")
+        self.assertEqual(scrape_worker.classify_error(network.AuthenticationError("login rejected")), "S03")
 
     def test_page_fetch_sends_unconditional_cache_bypass_headers(self):
         response = Mock()
