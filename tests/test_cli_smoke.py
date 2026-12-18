@@ -77,6 +77,9 @@ class CliSmokeTests(unittest.TestCase):
         parser = cli.build_parser()
         action = next(a for a in parser._actions if getattr(a, "dest", None) == "command")
         self.assertTrue({"run", "scrape", "interactive", "export", "migrate"} <= set(action.choices))
+        parsed = parser.parse_args(["interactive", "-v", "max", "-u", "yes"])
+        self.assertEqual(parsed.verbosity, "max")
+        self.assertEqual(parsed.usernames, "yes")
 
     def test_migrate_subcommand(self):
         import sqlite3
