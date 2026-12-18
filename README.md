@@ -26,6 +26,8 @@ Keep credentials in environment variables or the ignored local configuration fil
 | `python -m golf scrape --no-pipeline` | Scrape only |
 | `python -m golf scrape -r` | Skip URLs successfully scraped in the rolling last 24 hours |
 | `python -m golf interactive` | Start the terminal UI and local dashboard |
+| `python -m golf interactive -v max -u yes` | Maximum verbosity and reveal account usernames |
+| `python -m golf interactive -u no` | Keep account usernames masked (default) |
 | `python -m golf pipeline --no-publish` | Run maintenance and local exports |
 | `python -m golf export --viewer` | Rebuild viewer exports |
 | `python -m golf migrate` | Apply the idempotent SQLite migration |
