@@ -389,7 +389,7 @@ def _run_scrape(on_update=None, on_launcher=None, on_completion=None):
     db._init_csv(str(final_csv_path))
 
     next_attempt_sequence = 0
-    # Progress is run-wide, not reset for each sequential account cohort or E304 fallback.
+    # Progress is run-wide, not reset for each sequential account cohort or S03 fallback.
     run_progress = RunProgress(len(url_list))
 
     def process_url_batch(current_url_list, account_index=0):
@@ -496,7 +496,7 @@ def _run_scrape(on_update=None, on_launcher=None, on_completion=None):
     if not server.STOPPED:
         run_account_batch(unknown_urls, 0)
 
-    # Only explicit E304 authentication rejections permit account rotation.
+    # Only explicit S03 authentication rejections permit account rotation.
     # Network failures, timeouts, CAPTCHA and merchant errors never trigger it.
     for account_index in range(len(account_list)):
         if server.STOPPED:
@@ -509,7 +509,7 @@ def _run_scrape(on_update=None, on_launcher=None, on_completion=None):
         run_account_batch(fallback_urls, account_index)
 
     # Persist the aggregate discovery outcome. A URL is labelled unregistered
-    # only when every attempted account produced the explicit E304 rejection.
+    # only when every attempted account produced the explicit S03 rejection.
     for url in url_list:
         if attempted_codes[url] and url not in run_success_urls:
             complete_discovery = (
