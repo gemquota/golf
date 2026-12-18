@@ -181,5 +181,27 @@ class UngolfMigrationTests(unittest.TestCase):
         self.assertEqual(url, "https://example.test/a")
 
 
+    def test_error_code_migration_maps_legacy_numeric_values(self):
+        db.initialize_database()
+        db.execute(
+            "INSERT INTO sites(url, error_code) VALUES (?, ?)",
+            ("https://legacy-auth.test", 304),
+        )
+        db.execute(
+            "INSERT INTO sites(url, error_code) VALUES (?, ?)",
+            ("https://legacy-http.test", 1304),
+        )
+        db.execute(
+            "INSERT INTO sites(url, error_code) VALUES (?, ?)",
+            ("https://legacy-network.test", 101),
+        )
+        db.migrate_error_codes()
+        rows = dict(db.execute("SELECT url, error_code FROM sites WHERE url LIKE 'https://legacy-%'"))
+        self.assertEqual(rows["https://legacy-auth.test"], "S03")
+        self.assertEqual(rows["https://legacy-http.test"], "304")
+        self.assertEqual(rows["https://legacy-network.test"], "N01")
+
+
+
 if __name__ == "__main__":
     unittest.main()
