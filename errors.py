@@ -40,6 +40,10 @@ def normalize_error_code(value):
     if value is None or value == "":
         return None
     raw = str(value).strip()
+    # Integers are legacy persisted values. A string "304" is the canonical
+    # real HTTP status and must remain distinct from legacy integer 304.
+    if raw == "304" and not isinstance(value, int):
+        return "304"
     return LEGACY_CODES.get(raw, raw)
 
 
