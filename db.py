@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS sites(
     short_url,
     active INT DEFAULT 1,
     updated_at DATETIME,
-    error_code INTEGER
+    error_code TEXT
 );
 CREATE TABLE IF NOT EXISTS bonuses(
     bonus_uid TEXT PRIMARY KEY,
@@ -281,6 +281,51 @@ def migrate_ungolf_schema(cursor=None):
         _run(c)
 
 
+
+def migrate_error_codes(cursor=None):
+    """Normalize legacy error values and guarantee sites.error_code is TEXT."""
+    def _run(c):
+        if "sites" not in _table_names(c):
+            return
+        columns = {row[1]: row[2].upper() for row in c.execute("PRAGMA table_info(sites)").fetchall()}
+        if "error_code" not in columns:
+            c.execute("ALTER TABLE sites ADD COLUMN error_code TEXT")
+            columns["error_code"] = "TEXT"
+        if columns["error_code"] != "TEXT":
+            c.execute("DROP TABLE IF EXISTS sites_error_codes_new")
+            c.execute(
+                "CREATE TABLE sites_error_codes_new ("
+                "url TEXT PRIMARY KEY, merchant_id TEXT, merchant_name, referral_url, "
+                "short_url, active INT DEFAULT 1, updated_at DATETIME, error_code TEXT)"
+            )
+            available = _columns(c, "sites")
+            fields = ["url", "merchant_id", "merchant_name", "referral_url",
+                      "short_url", "active", "updated_at", "error_code"]
+            selected = [name if name in available else "NULL" for name in fields]
+            c.execute(
+                "INSERT INTO sites_error_codes_new (" + ",".join(fields) + ") "
+                "SELECT " + ",".join(selected) + " FROM sites"
+            )
+            c.execute("DROP TABLE sites")
+            c.execute("ALTER TABLE sites_error_codes_new RENAME TO sites")
+        c.execute("""
+            UPDATE sites SET error_code = CASE CAST(error_code AS TEXT)
+                WHEN '101' THEN 'N01' WHEN '102' THEN 'N02'
+                WHEN '103' THEN 'N03' WHEN '104' THEN 'N04'
+                WHEN '105' THEN 'N05' WHEN '201' THEN 'P01'
+                WHEN '202' THEN 'P02' WHEN '301' THEN 'S01'
+                WHEN '302' THEN 'S02' WHEN '304' THEN 'S03'
+                WHEN '1304' THEN '304' WHEN '200' THEN '200'
+                ELSE CAST(error_code AS TEXT) END
+            WHERE error_code IS NOT NULL
+        """)
+    if cursor is not None:
+        _run(cursor)
+    else:
+        with cursor_context() as c:
+            _run(c)
+
+
 def initialize_database():
     with cursor_context() as c:
         c.execute("PRAGMA journal_mode=WAL;")
@@ -315,6 +360,7 @@ def initialize_database():
             migrate_ungolf_schema(c)
 
         c.executescript(_CANONICAL_SCHEMA)
+        migrate_error_codes(c)
         # 003: retain the platform merchant ID for each registered URL.
         # Keep the column check independent of the version marker so this is
         # also self-healing if a database was partially migrated.
