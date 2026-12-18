@@ -170,7 +170,7 @@ def record_account_success(url, account_id):
 def record_account_discovery_result(url, attempted_codes, all_accounts_attempted=False):
     """Record account discovery while preserving positive evidence and transitions."""
     checked_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-    codes = list(attempted_codes or [])
+    codes = [normalize_error_code(code) for code in (attempted_codes or [])]
     conclusive_failures = all_accounts_attempted and bool(codes) and all(normalize_error_code(code) == "S03" for code in codes)
     with ACCOUNT_SUCCESS_LOCK:
         state = _load_json_mapping(ACCOUNT_STATE)
