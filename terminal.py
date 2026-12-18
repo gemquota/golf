@@ -105,7 +105,7 @@ def print_launcher(tasks, proxies, workers, shuffle, ip_score):
         _panel("\U0001f4ca SYSTEM HEALTH", [("CPU", _cpu),
             ("Uptime", f"[white]{time.strftime('%H:%M:%S', time.gmtime(time.time() - START_TIME))}[/]")], "bright_cyan"),
         _panel("\U0001f6e1\ufe0f SECURITY", [("Auth User", f"[magenta]{config.UI_USER}[/]"),
-            ("SSL Check", "[green]Enabled[/]"),("Started", f"[white]{datetime.now().astimezone().strftime('%H:%M:%S')}[/]"), ("IP Reputation", f"[yellow]{ip_score if ip_score is not None else 'N/A'}/100[/]")], "bright_red"))
+            ("SSL Check", "[green]Enabled[/]"),("Started", f"[white]{datetime.now().astimezone().strftime('%H:%M:%S')}[/]"), ("IP Reputation", f"[yellow]{'N/A' if ip_score is None else str(ip_score) + '/100'}[/]")], "bright_red"))
     mid.add_row(top, Panel(Text(marks, justify="left"), title="[bold]HEALTH[/]", border_style="white", width=14, height=20),
         Panel(Text(legend, style="white"), title="[bold]ERRORS[/]", border_style="grey58", width=14, height=20))
     console.print(Panel(Group(mid, Panel(Align.center(f"[bold white]User Agent Identity[/]\n[yellow]{config.USER_AGENT}[/]"),
@@ -171,6 +171,14 @@ def update_display(d):
         f"💎{site_new:02d}/{site_total:02d}|{total_new:03d} "
         f"#️⃣{d.get('account_id', '?')}:{username} ⏱️ {time_str} 🌐{url}"
     )
+    verbosity = os.environ.get("GOLF_VERBOSITY", "med")
+    if verbosity == "min":
+        line = (
+            f"[white]{display_count:03d}[/] [{col}]{sfmt:<9.9}[/] "
+            f"💎{site_new:02d}/{site_total:02d}|{total_new:03d} 🌐{url}"
+        )
+    elif verbosity == "max" and d.get("error_details"):
+        line += f" [dim]{str(d['error_details'])[:180]}[/]"
     console.print(line)
     try:
         payload = dict(d)
