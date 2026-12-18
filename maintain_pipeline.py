@@ -147,7 +147,7 @@ def _attempts_for_run(run_started):
         checked = parse_dt(timestamp)
         if url and checked:
             attempts[url] = {
-                "error_code": error_code, "checked_at": checked,
+                "error_code": normalize_error_code(error_code), "checked_at": checked,
                 "reachable_at": None, "reachable_code": None,
             }
 
