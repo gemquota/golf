@@ -144,7 +144,7 @@ class UngolfMigrationTests(unittest.TestCase):
         row = conn.execute(
             "SELECT url, merchant_id, merchant_name, error_code FROM sites"
         ).fetchone()
-        self.assertEqual(row, ("https://example.test/a", None, "Example Casino", 200))
+        self.assertEqual(row, ("https://example.test/a", None, "Example Casino", "200"))
         migration = conn.execute(
             "SELECT version FROM schema_version WHERE version = ?",
             ("003_site_merchant_id",),
