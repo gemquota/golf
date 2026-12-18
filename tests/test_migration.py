@@ -136,6 +136,8 @@ class UngolfMigrationTests(unittest.TestCase):
 
         site_cols = {r[1] for r in conn.execute("PRAGMA table_info(sites)")}
         self.assertTrue({"url", "merchant_id", "merchant_name", "error_code", "updated_at"} <= site_cols)
+        error_type = next(row[2].upper() for row in conn.execute("PRAGMA table_info(sites)") if row[1] == "error_code")
+        self.assertEqual(error_type, "TEXT")
         self.assertNotIn("u", site_cols)
         self.assertNotIn("ec", site_cols)
 
