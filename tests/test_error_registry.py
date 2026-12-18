@@ -18,6 +18,7 @@ class ErrorRegistryTests(unittest.TestCase):
         }
         for old, new in expected.items():
             self.assertEqual(normalize_error_code(old), new)
+        self.assertEqual(normalize_error_code("304"), "304")
 
     def test_auth_and_http_304_are_distinct(self):
         class AuthenticationError(Exception):
