@@ -9,6 +9,7 @@ from rich.text import Text
 import config
 import os
 from datetime import datetime
+from pathlib import Path
 from errors import get_error, legend_items
 import server
 
@@ -84,6 +85,11 @@ def print_launcher(tasks, proxies, workers, shuffle, ip_score):
     tp = f"~{int((60 / ((config.MIN_DELAY + config.MAX_DELAY) / 2)) * workers)} URLs/min"
     try: _cpu = f"[white]{psutil.cpu_percent()}% / RAM {psutil.virtual_memory().percent}%[/]"
     except: _cpu = "N/A"
+    try:
+        db_bytes = Path("data/base.db").stat().st_size
+        db_size = f"{db_bytes / (1024 * 1024):.1f} MB" if db_bytes >= 1024 * 1024 else f"{db_bytes / 1024:.0f} KB"
+    except OSError:
+        db_size = "N/A"
     marks = "\n".join(f"{m[1]} {int(m[0])}%" for m in
         [(0,"\U0001f7e5"),(10,"\U0001f534"),(20,"\u2764\ufe0f "),(25,"\U0001f7e7"),
          (35,"\U0001f7e0"),(45,"\U0001f9e1"),(50,"\U0001f7e8"),(60,"\U0001f7e1"),
@@ -102,7 +108,7 @@ def print_launcher(tasks, proxies, workers, shuffle, ip_score):
     top.add_row(
         _panel("\U0001f4bb ENVIRONMENT", [("OS", f"[white]{platform.system()}[/]"),
             ("Py Version", f"[white]{platform.python_version()}[/]")], "bright_cyan"),
-        _panel("\U0001f4ca SYSTEM HEALTH", [("CPU", _cpu),
+        _panel("\U0001f4ca SYSTEM HEALTH", [("CPU", _cpu), ("Database", f"[white]{db_size}[/]"),
             ("Uptime", f"[white]{time.strftime('%H:%M:%S', time.gmtime(time.time() - START_TIME))}[/]")], "bright_cyan"),
         _panel("\U0001f6e1\ufe0f SECURITY", [("Auth User", f"[magenta]{config.UI_USER}[/]"),
             ("SSL Check", "[green]Enabled[/]"),("Started", f"[white]{datetime.now().astimezone().strftime('%H:%M:%S')}[/]"), ("IP Reputation", f"[yellow]{'N/A' if ip_score is None else str(ip_score) + '/100'}[/]")], "bright_red"))
