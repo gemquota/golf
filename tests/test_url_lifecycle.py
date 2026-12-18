@@ -30,7 +30,7 @@ class UrlLifecycleTests(unittest.TestCase):
         self.patcher.start()
         conn = sqlite3.connect(self.paths["DB"])
         conn.execute(
-            "CREATE TABLE sites (url TEXT PRIMARY KEY, error_code INTEGER, updated_at DATETIME)"
+            "CREATE TABLE sites (url TEXT PRIMARY KEY, error_code TEXT, updated_at DATETIME)"
         )
         conn.execute(
             "CREATE TABLE bonuses ("
@@ -105,7 +105,7 @@ class UrlLifecycleTests(unittest.TestCase):
 
     def test_authentication_rejection_proves_site_is_reachable(self):
         checked = self.started + dt.timedelta(minutes=5)
-        self.attempt(checked, 304)  # E304: application authentication rejection
+        self.attempt(checked, "S03")  # canonical application authentication rejection
         active, moved, state, attempts, successes = self.run_at(self.started)
         self.assertEqual(active, 1)
         self.assertEqual(moved, [])
@@ -138,7 +138,7 @@ class UrlLifecycleTests(unittest.TestCase):
 
     def test_http_not_modified_is_not_a_site_outage(self):
         checked = self.started + dt.timedelta(minutes=5)
-        self.attempt(checked, 1304)  # internal code for actual HTTP 304
+        self.attempt(checked, "304")  # actual HTTP status code
         active, moved, state, attempts, successes = self.run_at(self.started)
         self.assertEqual(active, 1)
         self.assertEqual(moved, [])
