@@ -345,7 +345,7 @@ def initialize_database():
                 elif "sites" in names:
                     cols = _columns(c, "sites")
                     if "error_code" not in cols and "ec" not in cols:
-                        c.execute("ALTER TABLE sites ADD COLUMN error_code INTEGER")
+                        c.execute("ALTER TABLE sites ADD COLUMN error_code TEXT")
             except sqlite3.OperationalError:
                 pass
             c.execute("INSERT OR IGNORE INTO schema_version(version) VALUES (?)", ("001_add_ec_column",))
