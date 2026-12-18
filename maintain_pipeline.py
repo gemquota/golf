@@ -14,6 +14,7 @@ import sqlite3
 import tempfile
 
 from bonus_scoring import number
+from errors import normalize_error_code
 
 DB = Path("data/base.db")
 URLS = Path("in/config/urls.txt")
@@ -146,7 +147,7 @@ def _attempts_for_run(run_started):
         checked = parse_dt(timestamp)
         if url and checked:
             attempts[url] = {
-                "error_code": error_code, "checked_at": checked,
+                "error_code": normalize_error_code(error_code), "checked_at": checked,
                 "reachable_at": None, "reachable_code": None,
             }
 
@@ -160,12 +161,17 @@ def _attempts_for_run(run_started):
                     url = row.get("url")
                     checked = parse_dt(row.get("timestamp"))
                     try:
-                        code = int(row.get("error_code", ""))
+                        code = normalize_error_code(row.get("error_code", ""))
+                        if code == "304" and (
+                            row.get("outcome") == "authentication_rejected"
+                            or row.get("error_type") == "AuthenticationError"
+                        ):
+                            code = "S03"
                     except (TypeError, ValueError):
                         continue
                     if not url or not checked or checked < started:
                         continue
-                    if code not in (200, 304, 1304):
+                    if code not in ("200", "S03", "304"):
                         continue
                     item = attempts.setdefault(url, {
                         "error_code": code, "checked_at": checked,
@@ -232,18 +238,18 @@ def maintain_sites(run_started):
         item["last_attempt"] = fmt(checked)
         error_code = attempt["error_code"]
 
-        if error_code in (200, 304, 1304) or attempt.get("reachable_at") is not None:
-            # 200 is a complete scrape. E304 is an application-level login
-            # rejection, and 1304 is an unexpected HTTP 304; both still prove
+        if error_code in ("200", "S03", "304") or attempt.get("reachable_at") is not None:
+            # 200 is a complete scrape. S03 is an application-level login
+            # rejection, and 304 is an unexpected HTTP 304; both still prove
             # that the site responded. Neither is evidence of host failure.
-            if error_code == 200:
+            if error_code == "200":
                 success_count += 1
                 item["last_success"] = fmt(checked)
                 item["last_probe_outcome"] = "scrape_success"
-            elif error_code == 304:
+            elif error_code == "S03":
                 item["last_probe_outcome"] = "authentication_rejected"
                 item["last_auth_rejection_at"] = fmt(checked)
-            elif error_code == 1304:
+            elif error_code == "304":
                 item["last_probe_outcome"] = "http_not_modified"
             else:
                 item["last_probe_outcome"] = "reachable_before_later_error"

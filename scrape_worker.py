@@ -13,6 +13,7 @@ from requests.exceptions import HTTPError
 import config
 import db
 import network as net
+from errors import classify_exception
 
 RAW_DIR = Path("data/raw_responses")
 TMP_DIR = Path("data")
@@ -49,11 +50,6 @@ def record_bonus_reconciliation(url, merchant_name, raw_bonus_count, raw_promoti
                 "matched_existing_count": eligible_count - inserted_count,
             })
 
-ERROR_MAP = [
-    ("MERCHANT", 201), ("Captcha", 202), ("gaierror", 102), ("Timeout", 104),
-    ("Refused", 101), ("Connection", 103), ("403", 403),
-]
-
 USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/605.1.15",
@@ -74,48 +70,8 @@ def is_retryable_error(exception):
 
 
 def classify_error(exception):
-    """Map an exception to a stable numeric error_code."""
-    if isinstance(exception, net.HTTPNotModifiedError):
-        return 1304
-    if isinstance(exception, net.AuthenticationError):
-        return 304
-    if isinstance(exception, HTTPError):
-        return exception.response.status_code
-    if isinstance(exception, requests.exceptions.Timeout):
-        return 104
-
-    # requests wraps several distinct transport failures in ConnectionError.
-    # Test the specific cases before the broad superclass or they collapse to E103.
-    if isinstance(exception, requests.exceptions.SSLError):
-        return 105
-
-    message = str(exception).lower()
-    if (
-        "nameresolutionerror" in message
-        or "failed to resolve" in message
-        or "getaddrinfo failed" in message
-        or "temporary failure in name resolution" in message
-        or "name or service not known" in message
-    ):
-        return 102
-    if (
-        isinstance(exception, ConnectionRefusedError)
-        or "connection refused" in message
-        or "errno 111" in message
-    ):
-        return 101
-    if isinstance(exception, requests.exceptions.ConnectionError):
-        return 103
-    if isinstance(exception, ValueError):
-        return 302
-    error_string = str(exception)
-    lowered_error = error_string.lower()
-    for error_pattern, error_code in ERROR_MAP:
-        if error_pattern.lower() in lowered_error:
-            return error_code
-    if "login" in error_string.lower():
-        return 304
-    return 301
+    """Compatibility wrapper around the canonical error registry."""
+    return classify_exception(exception)
 
 
 def process_bonus(bonus, merchant_name, url, fingerprint, perceived_value, expiry, fuzzy=True):

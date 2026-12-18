@@ -29,7 +29,7 @@ class AccountStateTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_later_success_recovers_unregistered_state_and_preserves_transition(self):
-        scraper.record_account_discovery_result("https://example.test", [304, 304, 304], all_accounts_attempted=True)
+        scraper.record_account_discovery_result("https://example.test", ["S03", "S03", "S03"], all_accounts_attempted=True)
         before = json.loads(self.state.read_text())
         self.assertEqual(before["https://example.test"]["status"], "unregistered")
         self.assertIsNone(before["https://example.test"].get("verified_at"))
@@ -67,14 +67,14 @@ class AccountStateTests(unittest.TestCase):
     def test_probe_attempt_ledger_records_account_and_error_namespace(self):
         scraper.record_probe_attempt(
             "https://example.test", "U2", 2, "authentication_rejected",
-            304, RuntimeError("credential rejected"),
+            "S03", RuntimeError("credential rejected"),
         )
         with self.probes.open(newline="") as stream:
             row = next(csv.DictReader(stream))
         self.assertEqual(row["run_id"], "test-run")
         self.assertEqual(row["account_id"], "U2")
         self.assertEqual(row["attempt_number"], "2")
-        self.assertEqual(row["error_code"], "304")
+        self.assertEqual(row["error_code"], "S03")
         self.assertEqual(row["outcome"], "authentication_rejected")
 
 

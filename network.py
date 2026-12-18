@@ -227,7 +227,7 @@ def check_ip_reputation(api_key):
         return cached
 
     if not api_key or api_key == "YOUR_KEY_HERE":
-        return 0, "Unknown"
+        return None, "No Key"
 
     try:
         response = requests.get(

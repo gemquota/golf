@@ -8,6 +8,7 @@ from account_scheduler import partition_urls_by_account
 from run_progress import RunProgress
 from state_persistence import atomic_write_json
 import network as net
+from errors import normalize_error_code
 from scrape_worker import (
     classify_error,
     is_retryable_error,
@@ -38,7 +39,16 @@ try_scrape_url = try_scrape
 def _load_json_mapping(path):
     try:
         data = json.loads(path.read_text()) if path.exists() else {}
-        return data if isinstance(data, dict) else {}
+        if not isinstance(data, dict):
+            return {}
+        for item in data.values():
+            if isinstance(item, dict):
+                for key in ("last_error_code", "attempted_error_codes"):
+                    if key in item:
+                        value = item[key]
+                        item[key] = ([normalize_error_code(code) for code in value]
+                                     if isinstance(value, list) else normalize_error_code(value))
+        return data
     except Exception:
         return {}
 
@@ -95,23 +105,13 @@ def record_probe_attempt(url, account_id, attempt_number, outcome, error_code=No
 
 
 def record_site_error(url, account_id, error_code, exception):
-    """Append non-authentication failures to a durable report and CAPTCHA queue."""
-    if error_code == 304:
+    """Append non-authentication failures using the shared error registry."""
+    error_code = normalize_error_code(error_code)
+    if error_code == "S03":
         return
-    labels = {
-        101: "connection_refused",
-        102: "dns_error",
-        103: "connection_error",
-        104: "timeout",
-        105: "ssl_tls_error",
-        201: "merchant_error",
-        202: "captcha_required",
-        301: "unknown_error",
-        302: "invalid_response",
-        403: "http_forbidden",
-        1304: "http_not_modified",
-    }
-    category = labels.get(error_code, f"http_{error_code}" if 400 <= error_code < 600 else "other_error")
+    from errors import get_error
+    definition = get_error(error_code)
+    category = definition.label.lower().replace(" ", "_") if definition else "unknown_error"
     checked_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     message = " ".join(str(exception).split())[:1000]
     with ERROR_REPORT_LOCK:
@@ -127,10 +127,7 @@ def record_site_error(url, account_id, error_code, exception):
                 "timestamp": checked_at, "url": url, "account_id": account_id,
                 "error_code": error_code, "category": category, "message": message,
             })
-
-        # Keep this manual-review queue until the user removes a checked URL.
-        # A later CAPTCHA failure adds the URL again.
-        if error_code == 202:
+        if error_code == "P02" and "captcha" in message.lower():
             CAPTCHA_QUEUE.parent.mkdir(parents=True, exist_ok=True)
             existing = set(
                 line.strip() for line in CAPTCHA_QUEUE.read_text(encoding="utf-8").splitlines()
@@ -173,8 +170,8 @@ def record_account_success(url, account_id):
 def record_account_discovery_result(url, attempted_codes, all_accounts_attempted=False):
     """Record account discovery while preserving positive evidence and transitions."""
     checked_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-    codes = list(attempted_codes or [])
-    conclusive_failures = all_accounts_attempted and bool(codes) and all(code == 304 for code in codes)
+    codes = [normalize_error_code(code) for code in (attempted_codes or [])]
+    conclusive_failures = all_accounts_attempted and bool(codes) and all(normalize_error_code(code) == "S03" for code in codes)
     with ACCOUNT_SUCCESS_LOCK:
         state = _load_json_mapping(ACCOUNT_STATE)
         previous = state.get(url, {})
@@ -268,7 +265,7 @@ def _worker_tasks(scraper_session, chunk_id, stats, stats_lock, total_tasks, ip_
                 will_retry = is_retryable_error(exception) and attempt < max_retries - 1
                 record_probe_attempt(
                     url, account_id, attempt + 1,
-                    "retrying" if will_retry else ("authentication_rejected" if error_code == 304 else "failed"),
+                    "retrying" if will_retry else ("authentication_rejected" if normalize_error_code(error_code) == "S03" else "failed"),
                     error_code, exception,
                 )
                 if not will_retry:
@@ -277,7 +274,7 @@ def _worker_tasks(scraper_session, chunk_id, stats, stats_lock, total_tasks, ip_
                     with stats_lock["stats"]:
                         stats["failures"] += 1
 
-                    if error_code in (201, 202, 302):
+                    if error_code in ("P01", "P02", "S02"):
                         DEBUG_DIR.mkdir(parents=True, exist_ok=True)
                         safe_url = url.replace("https://", "").replace("/", "_")
                         timestamp_string = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -392,7 +389,7 @@ def _run_scrape(on_update=None, on_launcher=None, on_completion=None):
     db._init_csv(str(final_csv_path))
 
     next_attempt_sequence = 0
-    # Progress is run-wide, not reset for each sequential account cohort or E304 fallback.
+    # Progress is run-wide, not reset for each sequential account cohort or S03 fallback.
     run_progress = RunProgress(len(url_list))
 
     def process_url_batch(current_url_list, account_index=0):
@@ -499,20 +496,20 @@ def _run_scrape(on_update=None, on_launcher=None, on_completion=None):
     if not server.STOPPED:
         run_account_batch(unknown_urls, 0)
 
-    # Only explicit E304 authentication rejections permit account rotation.
+    # Only explicit S03 authentication rejections permit account rotation.
     # Network failures, timeouts, CAPTCHA and merchant errors never trigger it.
     for account_index in range(len(account_list)):
         if server.STOPPED:
             break
         fallback_urls = [
             url for url in url_list
-            if run_error_codes.get(url) == 304
+            if normalize_error_code(run_error_codes.get(url)) == "S03"
             and account_index not in attempted_accounts[url]
         ]
         run_account_batch(fallback_urls, account_index)
 
     # Persist the aggregate discovery outcome. A URL is labelled unregistered
-    # only when every attempted account produced the explicit E304 rejection.
+    # only when every attempted account produced the explicit S03 rejection.
     for url in url_list:
         if attempted_codes[url] and url not in run_success_urls:
             complete_discovery = (

@@ -86,6 +86,14 @@ class UngolfMigrationTests(unittest.TestCase):
                 200,
             ),
         )
+        conn.executemany(
+            "INSERT INTO t(u, ec) VALUES (?, ?)",
+            [
+                ("https://legacy-auth.test", 304),
+                ("https://legacy-http.test", 1304),
+                ("https://legacy-network.test", 101),
+            ],
+        )
         conn.execute(
             "INSERT INTO b(uid,eid,u,v,pv,raw,exp,fp,mirrors,s1,sl,mname,name) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -136,13 +144,21 @@ class UngolfMigrationTests(unittest.TestCase):
 
         site_cols = {r[1] for r in conn.execute("PRAGMA table_info(sites)")}
         self.assertTrue({"url", "merchant_id", "merchant_name", "error_code", "updated_at"} <= site_cols)
+        error_type = next(row[2].upper() for row in conn.execute("PRAGMA table_info(sites)") if row[1] == "error_code")
+        self.assertEqual(error_type, "TEXT")
         self.assertNotIn("u", site_cols)
         self.assertNotIn("ec", site_cols)
 
         row = conn.execute(
             "SELECT url, merchant_id, merchant_name, error_code FROM sites"
         ).fetchone()
-        self.assertEqual(row, ("https://example.test/a", None, "Example Casino", 200))
+        self.assertEqual(row, ("https://example.test/a", None, "Example Casino", "200"))
+        migrated_codes = dict(conn.execute(
+            "SELECT url, error_code FROM sites WHERE url LIKE 'https://legacy-%'"
+        ))
+        self.assertEqual(migrated_codes["https://legacy-auth.test"], "S03")
+        self.assertEqual(migrated_codes["https://legacy-http.test"], "304")
+        self.assertEqual(migrated_codes["https://legacy-network.test"], "N01")
         migration = conn.execute(
             "SELECT version FROM schema_version WHERE version = ?",
             ("003_site_merchant_id",),
@@ -169,7 +185,7 @@ class UngolfMigrationTests(unittest.TestCase):
         db.migrate_ungolf_schema()
         db.initialize_database()
         rows = db.execute("SELECT COUNT(*) FROM sites")[0][0]
-        self.assertEqual(rows, 1)
+        self.assertEqual(rows, 4)
         bonus_count = db.execute("SELECT COUNT(*) FROM bonuses")[0][0]
         self.assertEqual(bonus_count, 1)
 
@@ -177,6 +193,22 @@ class UngolfMigrationTests(unittest.TestCase):
         db.initialize_database()
         url = db.execute("SELECT url FROM sites WHERE error_code=200")[0][0]
         self.assertEqual(url, "https://example.test/a")
+
+
+    def test_error_code_migration_preserves_real_http_304_on_repeated_runs(self):
+        db.initialize_database()
+        db.execute(
+            "INSERT INTO sites(url, error_code) VALUES (?, ?)",
+            ("https://real-http-304.test", "304"),
+        )
+        db.migrate_error_codes()
+        db.migrate_error_codes()
+        value = db.execute(
+            "SELECT error_code FROM sites WHERE url=?",
+            ("https://real-http-304.test",),
+        )[0][0]
+        self.assertEqual(value, "304")
+
 
 
 if __name__ == "__main__":

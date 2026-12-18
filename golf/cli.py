@@ -65,6 +65,7 @@ def cmd_migrate(_args) -> int:
     _prepare_database()
     import db
     db.migrate_ungolf_schema()
+    db.migrate_error_codes()
     print("Migration complete (idempotent). See docs/migrations.md.")
     return 0
 
@@ -79,6 +80,8 @@ def cmd_scrape(args) -> int:
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     os.environ["GOLF_RUN_STARTED"] = started
     _set_scraper_flags(args.resume, args.shuffle, args.verbosity)
+    os.environ["GOLF_SHOW_USERNAMES"] = args.usernames
+    os.environ["GOLF_VERBOSITY"] = args.verbosity or "med"
     server.STOPPED = False
     server.PAUSED = False
     server.IS_RUNNING = True
@@ -132,6 +135,8 @@ def cmd_interactive(args) -> int:
 
     _prepare_database()
     _validate_scrape_inputs()
+    os.environ["GOLF_SHOW_USERNAMES"] = args.usernames
+    os.environ["GOLF_VERBOSITY"] = args.verbosity or "med"
     if args.resume or args.shuffle or args.verbosity:
         _set_scraper_flags(args.resume, args.shuffle, args.verbosity)
     else:
@@ -203,6 +208,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("-s", "--shuffle", action="store_true", help="Shuffle URL order.")
         p.add_argument("-v", "--verbosity", choices=["min", "med", "max"], default=None,
                        help="Set scraper verbosity; max records raw response JSON.")
+        p.add_argument("-u", "--usernames", choices=["yes", "no"], default="no",
+                       help="Show account usernames in terminal output (default: no).")
         p.add_argument("--no-pipeline", action="store_true", help="Scrape only; skip post-processing.")
         p.add_argument("--no-publish", action="store_true", help="Build local outputs but do not push viewer CSVs.")
 
