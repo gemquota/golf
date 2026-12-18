@@ -24,7 +24,10 @@ APPLICATION_ERRORS = {
     "S03": ErrorDefinition("S03", "Authentication rejected", "🔐", "scraper"),
 }
 HTTP_ERRORS = {
-    str(status): ErrorDefinition(str(status), f"HTTP {status} {phrase}", "🌍", "http")
+    str(status): ErrorDefinition(
+        str(status), f"HTTP {status} {phrase}",
+        "↪️" if status < 400 else "🚫" if status < 500 else "☁️", "http"
+    )
     for status, phrase in responses.items() if 300 <= status <= 599
 }
 HTTP_ERRORS["304"] = ErrorDefinition("304", "HTTP 304 Not Modified", "📭", "http")
@@ -93,6 +96,10 @@ def classify_exception(exception):
 
 
 def legend_items():
-    return [APPLICATION_ERRORS[key] for key in (
+    application = [APPLICATION_ERRORS[key] for key in (
         "N01", "N02", "N03", "N04", "N05", "P01", "P02", "S01", "S02", "S03"
     )]
+    common_http = [HTTP_ERRORS[code] for code in (
+        "301", "304", "403", "404", "429", "500", "502", "503", "504"
+    ) if code in HTTP_ERRORS]
+    return application + common_http
