@@ -162,6 +162,11 @@ def _attempts_for_run(run_started):
                     checked = parse_dt(row.get("timestamp"))
                     try:
                         code = normalize_error_code(row.get("error_code", ""))
+                        if code == "304" and (
+                            row.get("outcome") == "authentication_rejected"
+                            or row.get("error_type") == "AuthenticationError"
+                        ):
+                            code = "S03"
                     except (TypeError, ValueError):
                         continue
                     if not url or not checked or checked < started:
