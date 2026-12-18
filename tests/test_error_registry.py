@@ -1,12 +1,14 @@
 """Registry coverage and legacy namespace normalization."""
 import unittest
+from http.client import responses
 from errors import ERRORS, classify_exception, get_error, normalize_error_code
 
 
 class ErrorRegistryTests(unittest.TestCase):
     def test_all_http_statuses_are_registered(self):
-        for status in range(300, 600):
-            self.assertIn(str(status), ERRORS)
+        for status in responses:
+            if 300 <= status <= 599:
+                self.assertIn(str(status), ERRORS)
 
     def test_legacy_values_normalize_without_http_auth_collision(self):
         expected = {
