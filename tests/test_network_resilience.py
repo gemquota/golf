@@ -58,7 +58,7 @@ class NetworkResilienceTests(unittest.TestCase):
 
     def test_missing_key_returns_unknown_without_network(self):
         with patch.object(network.requests, "get") as get:
-            self.assertEqual(network.check_ip_reputation(None), (0, "Unknown"))
+            self.assertEqual(network.check_ip_reputation(None), (None, "No Key"))
             get.assert_not_called()
 
     def test_invalid_api_payload_returns_error_without_poisoning_cache(self):
