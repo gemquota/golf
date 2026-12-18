@@ -291,7 +291,8 @@ def migrate_error_codes(cursor=None):
         if "error_code" not in columns:
             c.execute("ALTER TABLE sites ADD COLUMN error_code TEXT")
             columns["error_code"] = "TEXT"
-        if columns["error_code"] != "TEXT":
+        legacy_integer_codes = columns["error_code"] != "TEXT"
+        if legacy_integer_codes:
             c.execute("DROP TABLE IF EXISTS sites_error_codes_new")
             c.execute(
                 "CREATE TABLE sites_error_codes_new ("
@@ -308,13 +309,14 @@ def migrate_error_codes(cursor=None):
             )
             c.execute("DROP TABLE sites")
             c.execute("ALTER TABLE sites_error_codes_new RENAME TO sites")
-        c.execute("""
+        legacy_304_case = "WHEN '304' THEN 'S03'" if legacy_integer_codes else ""
+        c.execute(f"""
             UPDATE sites SET error_code = CASE CAST(error_code AS TEXT)
                 WHEN '101' THEN 'N01' WHEN '102' THEN 'N02'
                 WHEN '103' THEN 'N03' WHEN '104' THEN 'N04'
                 WHEN '105' THEN 'N05' WHEN '201' THEN 'P01'
                 WHEN '202' THEN 'P02' WHEN '301' THEN 'S01'
-                WHEN '302' THEN 'S02' WHEN '304' THEN 'S03'
+                WHEN '302' THEN 'S02' {legacy_304_case}
                 WHEN '1304' THEN '304' WHEN '200' THEN '200'
                 ELSE CAST(error_code AS TEXT) END
             WHERE error_code IS NOT NULL
