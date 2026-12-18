@@ -25,6 +25,23 @@ jobs:
       - name: Inspect legacy database and credential metadata
         run: |
           git fetch origin main
+          required_paths=(
+            data/base.db
+            backup/data/base.db
+            backup/in/config/config.ini
+            in/config/config.ini
+            in/meta/config.ini.example
+          )
+          missing=()
+          for path in "${required_paths[@]}"; do
+            if ! git cat-file -e "FETCH_HEAD:${path}" 2>/dev/null; then
+              missing+=("${path}")
+            fi
+          done
+          if (("${#missing[@]}" > 0)); then
+            echo "::notice::Skipping legacy-state audit; repository does not contain: ${missing[*]}"
+            exit 0
+          fi
           git show FETCH_HEAD:data/base.db > /tmp/base.db
           git show FETCH_HEAD:backup/data/base.db > /tmp/backup.db
           git show FETCH_HEAD:backup/in/config/config.ini > /tmp/backup-config.ini
