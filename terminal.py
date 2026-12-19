@@ -183,8 +183,12 @@ def update_display(d):
             f"[white]{display_count:03d}[/] [{col}]{sfmt:<9.9}[/] "
             f"💎{site_new:02d}/{site_total:02d}|{total_new:03d} 🌐{url}"
         )
-    elif verbosity == "max" and d.get("error_details"):
-        line += f" [dim]{str(d['error_details'])[:180]}[/]"
+    elif verbosity in ("med", "max") and d.get("error_details"):
+        match = re.search(r"E([A-Za-z0-9]+)", msg)
+        code = match.group(1) if match else "UNKNOWN"
+        limit = 500 if verbosity == "max" else 180
+        details = str(d["error_details"]).strip()
+        line += f"\n[dim]Additional [{code}] Error Details: {details[:limit]}[/]"
     console.print(line)
     try:
         payload = dict(d)
