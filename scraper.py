@@ -411,8 +411,26 @@ def _run_scrape(on_update=None, on_launcher=None, on_completion=None):
         pending_updates = {}
         next_display_position = [1]
         display_lock = threading.Lock()
+        csv_flush_lock = threading.Lock()
+
+        def flush_completed_worker_csv(data):
+            # Each worker writes only to its own temporary CSV. Its callback runs
+            # after the site scrape has finished, so that worker's file is safe
+            # to drain without waiting for the entire worker batch to finish.
+            worker_index = max(0, int(data.get("worker_number", 1)) - 1)
+            temp_file_path = TMP_DIR / f"tmp_{worker_index}.csv"
+            with csv_flush_lock:
+                if not temp_file_path.exists() or temp_file_path.stat().st_size == 0:
+                    return
+                with temp_file_path.open("r+", newline="", encoding="utf-8") as stream:
+                    rows = list(csv.DictReader(stream, fieldnames=db.HEADERS))
+                    stream.seek(0)
+                    stream.truncate()
+                for csv_row in rows:
+                    db.append_csv_row(csv_row, str(final_csv_path))
 
         def ordered_update(data):
+            flush_completed_worker_csv(data)
             if not on_update:
                 return
             position = data.get("batch_index")
@@ -428,7 +446,7 @@ def _run_scrape(on_update=None, on_launcher=None, on_completion=None):
                 executor.submit(
                     worker, i, execution_stats, thread_locks, len(task_list),
                     ip_score, record_raw_responses, num_workers, task_chunks[i],
-                    proxy_list, ordered_update if on_update else None
+                    proxy_list, ordered_update
                 )
                 for i in range(num_workers)
             ]
