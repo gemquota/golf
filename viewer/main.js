@@ -166,6 +166,21 @@ function applySettingsToBody() {
   document.body.classList.add('density-' + (settings.density === 'compact' ? 'compact' : 'cozy'));
 }
 
+const SHEET_DESCRIPTIONS = {
+  raw: 'Raw snapshot · amount > 0 only',
+  cleaned: 'Cleaned export (dayne-bonuses-cleaned.csv)',
+  fresh: 'Fresh · raw rows flagged is_new = 1',
+};
+
+function confirmReset() {
+  const ok = window.confirm(
+    'Reset the viewer? This clears hidden/deleted rows, sorts, filters, ' +
+    'column order and viewer settings stored in this browser. ' +
+    'Bonus data itself is not changed.');
+  if (ok) resetAll();
+  return ok;
+}
+
 function resetAll() {
   hiddenRows = new Set(); saveHiddenRows();
   sortStates = {}; savedSorts = {}; saveSavedSorts();
@@ -540,13 +555,13 @@ if (settingsBtn) {
     settings.density = b.dataset.d; saveSettings(); applySettingsToBody();
     [...setDensity.querySelectorAll('button')].forEach(x => x.classList.toggle('active', x.dataset.d === settings.density));
   });
-  settingsReset.addEventListener('click', () => { resetAll(); closeSettings(); });
+  settingsReset.addEventListener('click', () => { if (confirmReset()) closeSettings(); });
 }
 
 tabs.forEach(tab => {
   tab.addEventListener('click', () => {
     if (tab.dataset.sheet === 'reset') {
-      resetAll();
+      confirmReset();
       return;
     }
     tabs.forEach(t => t.classList.remove('active'));
@@ -969,7 +984,7 @@ function renderTable() {
     if (f.min !== undefined) filterNote += ` · ${h} ≥ ${f.min}`;
     if (f.max !== undefined) filterNote += ` · ${h} ≤ ${f.max}`;
   });
-  sheetInfo.textContent = `${viewCols.length}/${viewColsAll.length} cols · ${rows.length} rows${filterNote}`;
+  sheetInfo.textContent = `${SHEET_DESCRIPTIONS[currentSheet] ? SHEET_DESCRIPTIONS[currentSheet] + ' · ' : ''}${viewCols.length}/${viewColsAll.length} cols · ${rows.length} rows${filterNote}`;
 
   thead.innerHTML = '';
   const tr = document.createElement('tr');

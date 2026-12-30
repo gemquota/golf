@@ -46,6 +46,11 @@ def _raise_for_page_status(response):
 
 
 def post_json(session, url, data):
+    # Credential/token payloads must never be POSTed over plaintext or to a
+    # malformed URL; fail locally before any network activity.
+    parts = urlsplit(url or "")
+    if parts.scheme != "https" or not parts.netloc:
+        raise ValueError("refusing to POST credentials to a non-HTTPS URL")
     response = session.post(url, data=data, timeout=config.TIMEOUT)
     _raise_for_page_status(response)
     payload = response.json()

@@ -23,6 +23,18 @@ UI_USER = _env("GOLF_UI_USER") or config_parser.get("SETTINGS", "ui_user", fallb
 UI_PASS = _env("GOLF_UI_PASS") or config_parser.get("SETTINGS", "ui_pass", fallback=None)
 DEFAULT_MAX_WITHDRAW = 3776.0
 
+_PLACEHOLDER_CREDENTIALS = {
+    "YOUR_USERNAME", "YOUR_PASSWORD", "YOUR_USER", "YOUR_PASS",
+    "USERNAME", "PASSWORD", "CHANGEME", "CHANGE_ME", "TODO",
+    "EXAMPLE", "PLACEHOLDER", "REPLACE_ME",
+}
+
+def is_placeholder_credential(value):
+    """True for obvious template values that must never reach a login attempt."""
+    normalized = (value or "").strip().upper()
+    return (not normalized or normalized in _PLACEHOLDER_CREDENTIALS
+            or normalized.startswith("YOUR_") or "PLACEHOLDER" in normalized)
+
 def load_proxies():
     proxy_path = Path("in/config/proxies.txt")
     if proxy_path.exists():
@@ -47,8 +59,9 @@ def parse_account_records(shuffle=False):
             # Env vars win over the committed INI so credentials can live outside git.
             user = _env(f"GOLF_{section.upper()}_USER") or config_parser[section].get("u", "").strip()
             pwd = _env(f"GOLF_{section.upper()}_PASS") or config_parser[section].get("p", "").strip()
-            # Ignore template/empty credentials rather than attempting blank logins.
-            if not user or not pwd:
+            # Ignore template/empty credentials rather than attempting blank
+            # or placeholder logins (own-account guard, before any network).
+            if is_placeholder_credential(user) or is_placeholder_credential(pwd):
                 continue
             accounts.append((section, user, pwd))
     return urls, accounts
