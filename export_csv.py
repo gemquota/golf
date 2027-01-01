@@ -8,6 +8,7 @@ import math
 import sqlite3
 from statistics import median
 from bonus_scoring import score_bonus
+from filter_bonuses import filter_csv
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -258,12 +259,17 @@ def build_analysis_exports(db_path: Path | str | None = None, out_dir: Path | No
     mins = site_minimums(out_dir)
     write_raw(rows, out_dir)
     write_enriched(rows, mins, out_dir)
+    filter_csv(out_dir / "Dayne_Bonuses.csv",
+               out_dir / "Dayne_Bonuses_Filtered.csv")
     return len(rows)
 
 
 def export_db_to_csv(db_path: Path | str | None = None, out_path: Path | str | None = None):
     rows = fetch_bonus_rows(db_path)
     count = write_dayne_simple(rows, out_path)
+    full_path = Path(out_path) if out_path else DEFAULT_OUT / "Dayne_Bonuses.csv"
+    filter_csv(full_path,
+               full_path.with_name(full_path.stem + "_Filtered" + full_path.suffix))
     print(f"\nExported {count} bonuses to {out_path or DEFAULT_OUT / 'Dayne_Bonuses.csv'}")
     return count
 
